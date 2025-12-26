@@ -1,0 +1,285 @@
+-- Secret Bunker - Blade Ball (Airflow Library - FINAL FULL SCRIPT)
+-- Manual Spam loads in Main tab (your exact code)
+
+local Airflow = loadstring(game:HttpGet("https://raw.githubusercontent.com/4lpaca-pin/Airflow/refs/heads/main/src/source.luau"))()
+
+local Window = Airflow:Init({
+    Name = "Secret Bunker",
+    Keybind = Enum.KeyCode.RightShift,
+    Logo = "http://www.roblox.com/asset/?id=97624744584100"
+})
+
+local Main = Window:DrawTab({
+    Name = "Main",
+    Icon = "sword"
+})
+
+local Visuals = Window:DrawTab({
+    Name = "Visuals",
+    Icon = "eye"
+})
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local LocalPlayer = Players.LocalPlayer
+
+local Connections_Manager = {}
+local revertedRemotes = {}
+local FirstParryDone = false
+local isMobile = UserInputService.TouchEnabled
+
+-- Remote Hooking
+local function hookRemote(remote)
+    if revertedRemotes[remote] then return end
+    local mt = getrawmetatable(remote)
+    setreadonly(mt, false)
+    local old = mt.__index
+    mt.__index = newcclosure(function(self, key)
+        if key == "FireServer" or key == "InvokeServer" then
+            return function(_, ...)
+                local args = {...}
+                if not revertedRemotes[self] then
+                    revertedRemotes[self] = args
+                end
+                return old(self, key)(_, unpack(args))
+            end
+        end
+        return old(self, key)
+    end)
+    setreadonly(mt, true)
+end
+
+for _, v in ReplicatedStorage:GetChildren() do
+    if v:IsA("RemoteEvent") or v:IsA("RemoteFunction") then
+        hookRemote(v)
+    end
+end
+
+ReplicatedStorage.ChildAdded:Connect(hookRemote)
+
+-- Parry Function
+local function Parry()
+    if not FirstParryDone then
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
+        task.wait(0.1)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
+        FirstParryDone = true
+    else
+        for remote, args in revertedRemotes do
+            if remote:IsA("RemoteEvent") then remote:FireServer(unpack(args))
+            elseif remote:IsA("RemoteFunction") then remote:InvokeServer(unpack(args)) end
+        end
+    end
+end
+
+-- Auto Parry & Auto Spam
+Main.Left:AddToggle({
+    Name = "Auto Parry",
+    Default = false,
+    Callback = function(state)
+        if state then
+            Connections_Manager.AutoParry = RunService.PreSimulation:Connect(function()
+                for _, ball in Workspace.Balls:GetChildren() do
+                    if ball:GetAttribute("realBall") and ball:GetAttribute("target") == LocalPlayer.Name then
+                        Parry()
+                    end
+                end
+            end)
+        else
+            if Connections_Manager.AutoParry then Connections_Manager.AutoParry:Disconnect() end
+        end
+    end
+})
+
+Main.Left:AddToggle({
+    Name = "Auto Spam",
+    Default = false,
+    Callback = function(state)
+        if state then
+            Connections_Manager.AutoSpam = RunService.PreSimulation:Connect(function()
+                local ball = Workspace.Balls:FindFirstChildWhichIsA("BasePart")
+                if ball and ball:GetAttribute("realBall") then
+                    local dist = (LocalPlayer.Character.HumanoidRootPart.Position - ball.Position).Magnitude
+                    if dist < 30 then Parry() end
+                end
+            end)
+        else
+            if Connections_Manager.AutoSpam then Connections_Manager.AutoSpam:Disconnect() end
+        end
+    end
+})
+
+-- YOUR EXACT MANUAL SPAM (changed Blatant to Main.Left)
+local ManualSpam = Main.Left:AddSection({
+    Name = "Manual Spam",
+    Position = "left"
+})
+
+ManualSpam:AddToggle({
+    Name = "Manual Spam Parry",
+    Callback = function(value)
+        if value then
+            Connections_Manager['Manual Spam'] = RunService.PreSimulation:Connect(function()
+                if getgenv().spamui then
+                    return
+                end
+
+                if getgenv().ManualSpamKeypress then
+                    VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game) 
+                else
+                    Parry()
+                end
+            end)
+        else
+            if Connections_Manager['Manual Spam'] then
+                Connections_Manager['Manual Spam']:Disconnect()
+                Connections_Manager['Manual Spam'] = nil
+            end
+        end
+    end
+})
+
+if isMobile then
+    ManualSpam:AddToggle({
+        Name = "UI",
+        Callback = function(value)
+            getgenv().spamui = value
+
+            if value then
+                local gui = Instance.new("ScreenGui")
+                gui.Name = "ManualSpamUI"
+                gui.ResetOnSpawn = false
+                gui.Parent = game.CoreGui
+
+                local frame = Instance.new("Frame")
+                frame.Name = "MainFrame"
+                frame.Position = UDim2.new(0, 20, 0, 20)
+                frame.Size = UDim2.new(0, 200, 0, 100)
+                frame.BackgroundColor3 = Color3.fromRGB(10, 10, 50)
+                frame.BackgroundTransparency = 0.3
+                frame.BorderSizePixel = 0
+                frame.Active = true
+                frame.Draggable = true
+                frame.Parent = gui
+
+                local uiCorner = Instance.new("UICorner")
+                uiCorner.CornerRadius = UDim.new(0, 12)
+                uiCorner.Parent = frame
+
+                local uiStroke = Instance.new("UIStroke")
+                uiStroke.Thickness = 2
+                uiStroke.Color = Color3.new(0, 0, 0)
+                uiStroke.Parent = frame
+
+                local button = Instance.new("TextButton")
+                button.Name = "ClashModeButton"
+                button.Text = "Clash Mode"
+                button.Size = UDim2.new(0, 160, 0, 40)
+                button.Position = UDim2.new(0.5, -80, 0.5, -20)
+                button.BackgroundTransparency = 1
+                button.BorderSizePixel = 0
+                button.Font = Enum.Font.GothamSemibold
+                button.TextColor3 = Color3.new(1, 1, 1)
+                button.TextSize = 22
+                button.Parent = frame
+
+                local activated = false
+
+                local function toggle()
+                    activated = not activated
+                    button.Text = activated and "Stop" or "Clash Mode"
+                    if activated then
+                        Connections_Manager['Manual Spam UI'] = RunService.Heartbeat:Connect(function()
+                            Parry()
+                        end)
+                    else
+                        if Connections_Manager['Manual Spam UI'] then
+                            Connections_Manager['Manual Spam UI']:Disconnect()
+                            Connections_Manager['Manual Spam UI'] = nil
+                        end
+                    end
+                end
+
+                button.MouseButton1Click:Connect(toggle)
+            else
+                if game.CoreGui:FindFirstChild("ManualSpamUI") then
+                    game.CoreGui:FindFirstChild("ManualSpamUI"):Destroy()
+                end
+
+                if Connections_Manager['Manual Spam UI'] then
+                    Connections_Manager['Manual Spam UI']:Disconnect()
+                    Connections_Manager['Manual Spam UI'] = nil
+                end
+            end
+        end
+    })
+end
+
+-- Visuals (Ball ESP & Visualizer)
+Visuals.Left:AddToggle({
+    Name = "Ball ESP",
+    Default = false,
+    Callback = function(state)
+        if state then
+            Connections_Manager.BallESP = RunService.RenderStepped:Connect(function()
+                for _, ball in Workspace.Balls:GetChildren() do
+                    if ball:GetAttribute("realBall") then
+                        local hl = ball:FindFirstChild("SB_ESP") or Instance.new("Highlight")
+                        hl.Name = "SB_ESP"
+                        hl.FillColor = Color3.new(1, 0, 0)
+                        hl.OutlineColor = Color3.new(1, 1, 1)
+                        hl.FillTransparency = 0.5
+                        hl.Parent = ball
+                    end
+                end
+            end)
+        else
+            if Connections_Manager.BallESP then Connections_Manager.BallESP:Disconnect() end
+            for _, ball in Workspace.Balls:GetChildren() do
+                if ball:FindFirstChild("SB_ESP") then ball.SB_ESP:Destroy() end
+            end
+        end
+    end
+})
+
+Visuals.Left:AddToggle({
+    Name = "Visualizer Ring",
+    Default = false,
+    Callback = function(state)
+        if state then
+            Connections_Manager.Visualizer = RunService.RenderStepped:Connect(function()
+                local ball = Workspace.Balls:FindFirstChildWhichIsA("BasePart")
+                if ball and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    local vel = ball.Velocity.Magnitude
+                    local radius = math.clamp((vel / 2.4) + 10, 15, 200)
+                    local part = Workspace:FindFirstChild("SB_Visualizer") or Instance.new("Part")
+                    part.Name = "SB_Visualizer"
+                    part.Shape = Enum.PartType.Ball
+                    part.Anchored = true
+                    part.CanCollide = false
+                    part.Material = Enum.Material.ForceField
+                    part.Transparency = 0.5
+                    part.Size = Vector3.new(radius, radius, radius)
+                    part.CFrame = LocalPlayer.Character.HumanoidRootPart.CFrame
+                    part.Color = Color3.fromRGB(255, 0, 0)
+                    part.Parent = Workspace
+                end
+            end)
+        else
+            if Connections_Manager.Visualizer then Connections_Manager.Visualizer:Disconnect() end
+            local part = Workspace:FindFirstChild("SB_Visualizer")
+            if part then part:Destroy() end
+        end
+    end
+})
+
+Airflow:Notify({
+    Title = "Secret Bunker Loaded!",
+    Content = "Manual Spam is in Main tab - Press RightShift to toggle UI",
+    Duration = 8
+})
